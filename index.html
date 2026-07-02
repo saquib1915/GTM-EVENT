@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book an Appointment | OrthoNow</title>
+
+<!--
+  ============================================================
+  ORTHONOW — 3-STEP APPOINTMENT BOOKING FORM (WORKING DEMO)
+  ============================================================
+  This exists to demonstrate one specific thing for Task 01:
+  GTM cannot see multi-step form state on its own. Steps 1 and 2
+  here never touch the network and never fire a native browser
+  `submit` event — they're pure client-side state transitions.
+  GTM's built-in Form Submission trigger would never fire for them.
+
+  So the dataLayer.push() calls below are NOT GTM configuration —
+  they are front-end application code. This is exactly what a
+  dev would ship. GTM's only job (see /gtm-export/container.json)
+  is to listen for these event names via a Custom Event trigger
+  and forward the parameters into GA4. GTM does zero step-detection
+  work itself.
+
+  Open DevTools > Console before using the form. Every push is
+  logged there in real time. There's also an on-page debug panel
+  at the bottom (#dl-debug) for convenience during a screen
+  recording, so you don't have to keep switching to DevTools.
+
+  Rule followed throughout: no PII (name, phone) ever enters the
+  dataLayer. GTM fans data out to third-party ad tags — raw PII
+  has no business being in that layer.
+  ============================================================
+-->
+
+<style>
+  :root {
+    --navy: #0E2A3D;
+    --navy-soft: #3C5A6B;
+    --paper: #F6F4EF;
+    --paper-raised: #FFFFFF;
+    --line: #DCD7C9;
+    --accent: #FF6B35;
+    --accent-dark: #E2551F;
+    --success: #2F7D5C;
+    --error: #C23B3B;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--paper);
+    color: var(--navy);
+    line-height: 1.5;
+    padding: 24px 16px 60px;
+  }
+
+  .container { max-width: 560px; margin-inline: auto; }
+
+  header { margin-bottom: 24px; }
+
+  .logo { font-weight: 800; font-size: 1.1rem; }
+  .logo span { color: var(--accent); }
+
+  /* ---- Step progress indicator ---- */
+  .steps {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .step-dot {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--line);
+    transition: background 0.2s ease;
+  }
+
+  .step-dot.is-active,
+  .step-dot.is-complete { background: var(--accent); }
+
+  .step-label {
+    margin-top: 8px;
+    font-size: 0.82rem;
+    color: var(--navy-soft);
+  }
+
+  /* ---- Card ---- */
+  .card {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 24px 20px;
+    margin-top: 20px;
+  }
+
+  .card h2 { font-size: 1.2rem; font-weight: 800; margin-bottom: 4px; }
+  .card .sub { font-size: 0.9rem; color: var(--navy-soft); margin-bottom: 18px; }
+
+  .field { margin-top: 16px; }
+
+  .field label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .field select,
+  .field input {
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 12px;
+    font-size: 16px;
+    font-family: inherit;
+    color: var(--navy);
+    background: var(--paper);
+    border: 1.5px solid var(--line);
+    border-radius: 8px;
+  }
+
+  .field input[aria-invalid="true"],
+  .field select[aria-invalid="true"] { border-color: var(--error); }
+
+  .field-error {
+    display: none;
+    margin-top: 6px;
+    font-size: 0.8rem;
+    color: var(--error);
+  }
+
+  .field-error.is-visible { display: block; }
+
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 22px;
+  }
+
+  .btn {
+    flex: 1;
+    min-height: 50px;
+    border: none;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-dark); }
+
+  .btn-secondary { background: transparent; color: var(--navy-soft); border: 1.5px solid var(--line); }
+  .btn-secondary:hover { background: rgba(14,42,61,0.05); }
+
+  /* ---- Review summary (step 3) ---- */
+  .summary-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.92rem;
+  }
+
+  .summary-row:last-child { border-bottom: none; }
+  .summary-row .k { color: var(--navy-soft); }
+  .summary-row .v { font-weight: 600; }
+
+  /* ---- Confirmation state ---- */
+  .confirm-state { text-align: center; padding: 10px 0; }
+  .confirm-icon { width: 48px; height: 48px; margin: 0 auto 14px; color: var(--success); }
+  .confirm-state h2 { font-size: 1.2rem; }
+  .confirm-state p { margin-top: 8px; color: var(--navy-soft); font-size: 0.94rem; }
+  .booking-id {
+    margin-top: 14px;
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    padding: 6px 10px;
+    border-radius: 6px;
+  }
+
+  /* ---- On-page debug panel (for demo/recording purposes only —
+     not part of the production form, just makes the dataLayer
+     activity visible without switching to DevTools every time) ---- */
+  .dl-debug {
+    margin-top: 32px;
+    background: var(--navy);
+    color: #cfe3d8;
+    border-radius: 10px;
+    padding: 14px 16px;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+  }
+
+  .dl-debug h3 {
+    color: #fff;
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    margin-bottom: 8px;
+  }
+
+  .dl-debug pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 220px;
+    overflow-y: auto;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255,255,255,0.15);
+  }
+
+  .dl-debug .empty { opacity: 0.6; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="logo">Ortho<span>Now</span> — Book an Appointment</div>
+    <div class="steps" aria-hidden="true">
+      <div class="step-dot" id="dot-1"></div>
+      <div class="step-dot" id="dot-2"></div>
+      <div class="step-dot" id="dot-3"></div>
+    </div>
+    <p class="step-label" id="step-label">Step 1 of 3 — Choose clinic &amp; specialty</p>
+  </header>
+
+  <!-- ================= STEP 1 ================= -->
+  <div class="card" id="step-1">
+    <h2>Choose clinic &amp; specialty</h2>
+    <p class="sub">Pick the location and the kind of care you need.</p>
+
+    <div class="field">
+      <label for="clinic">Clinic location</label>
+      <select id="clinic" aria-describedby="clinic-error">
+        <option value="">Select a clinic</option>
+        <optgroup label="Bengaluru">
+          <option value="Indiranagar">Indiranagar</option>
+          <option value="Whitefield">Whitefield</option>
+          <option value="HSR Layout">HSR Layout</option>
+          <option value="Jayanagar">Jayanagar</option>
+        </optgroup>
+        <optgroup label="Hyderabad">
+          <option value="Banjara Hills">Banjara Hills</option>
+          <option value="Gachibowli">Gachibowli</option>
+          <option value="Kukatpally">Kukatpally</option>
+        </optgroup>
+        <optgroup label="Chennai">
+          <option value="Adyar">Adyar</option>
+          <option value="Anna Nagar">Anna Nagar</option>
+        </optgroup>
+      </select>
+      <p class="field-error" id="clinic-error" role="alert">Please select a clinic.</p>
+    </div>
+
+    <div class="field">
+      <label for="specialty">Specialty</label>
+      <select id="specialty" aria-describedby="specialty-error">
+        <option value="">Select a specialty</option>
+        <option value="Knee & Sports Injury">Knee &amp; Sports Injury</option>
+        <option value="Spine & Back Pain">Spine &amp; Back Pain</option>
+        <option value="Shoulder & Elbow">Shoulder &amp; Elbow</option>
+        <option value="General Orthopaedics">General Orthopaedics</option>
+      </select>
+      <p class="field-error" id="specialty-error" role="alert">Please select a specialty.</p>
+    </div>
+
+    <div class="btn-row">
+      <button type="button" class="btn btn-primary" id="step1-continue">Continue</button>
+    </div>
+  </div>
+
+  <!-- ================= STEP 2 ================= -->
+  <div class="card" id="step-2" hidden>
+    <h2>Your details</h2>
+    <p class="sub">We'll use this to confirm your slot.</p>
+
+    <div class="field">
+      <label for="name">Full name</label>
+      <input type="text" id="name" autocomplete="name" placeholder="e.g. Priya Nair" aria-describedby="name-error">
+      <p class="field-error" id="name-error" role="alert">Please enter your name.</p>
+    </div>
+
+    <div class="field">
+      <label for="phone">Phone number</label>
+      <input type="tel" id="phone" inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10-digit mobile number" aria-describedby="phone-error">
+      <p class="field-error" id="phone-error" role="alert">Please enter a valid 10-digit mobile number.</p>
+    </div>
+
+    <div class="field">
+      <label for="date">Preferred date</label>
+      <input type="date" id="date" aria-describedby="date-error">
+      <p class="field-error" id="date-error" role="alert">Please select a preferred date.</p>
+    </div>
+
+    <div class="btn-row">
+      <button type="button" class="btn btn-secondary" id="step2-back">Back</button>
+      <button type="button" class="btn btn-primary" id="step2-continue">Continue</button>
+    </div>
+  </div>
+
+  <!-- ================= STEP 3 ================= -->
+  <div class="card" id="step-3" hidden>
+    <h2>Confirm your booking</h2>
+    <p class="sub">Please review before confirming.</p>
+
+    <div id="summary"></div>
+
+    <div class="btn-row">
+      <button type="button" class="btn btn-secondary" id="step3-back">Back</button>
+      <button type="button" class="btn btn-primary" id="step3-confirm">Confirm Booking</button>
+    </div>
+  </div>
+
+  <!-- ================= CONFIRMATION ================= -->
+  <div class="card confirm-state" id="confirm-state" hidden tabindex="-1">
+    <svg class="confirm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/>
+      <polyline points="8 12 11 15 16 9"/>
+    </svg>
+    <h2>You're booked in.</h2>
+    <p>Our care coordinator will call you within the day to confirm your slot.</p>
+    <span class="booking-id" id="booking-id-display"></span>
+  </div>
+
+  <!-- ================= DEBUG PANEL (demo aid, not production) ================= -->
+  <div class="dl-debug">
+    <h3>dataLayer activity (live) — this is exactly what GTM's Custom Event trigger listens for</h3>
+    <p class="empty" id="dl-empty">No events pushed yet. Complete step 1 to see the first push.</p>
+    <pre id="dl-log"></pre>
+  </div>
+
+</div>
+
+<script>
+  /* =========================================================
+     ORTHONOW BOOKING FORM — STATE MACHINE + DATALAYER PUSHES
+     =========================================================
+     This is real, working application state — not a GTM
+     configuration. Read the header comment block at the top
+     of this file for why that distinction matters.
+     ========================================================= */
+
+  window.dataLayer = window.dataLayer || [];
+
+  (function () {
+    'use strict';
+
+    // ---- Elements ----
+    var stepEls = {
+      1: document.getElementById('step-1'),
+      2: document.getElementById('step-2'),
+      3: document.getElementById('step-3')
+    };
+    var dots = {
+      1: document.getElementById('dot-1'),
+      2: document.getElementById('dot-2'),
+      3: document.getElementById('dot-3')
+    };
+    var stepLabel = document.getElementById('step-label');
+    var confirmState = document.getElementById('confirm-state');
+    var dlLog = document.getElementById('dl-log');
+    var dlEmpty = document.getElementById('dl-empty');
+
+    // ---- Booking state, held in memory across the 3 steps ----
+    var booking = {
+      clinic: null,
+      specialty: null,
+      name: null,
+      phone: null,
+      date: null
+    };
+
+    var stepLabels = {
+      1: 'Step 1 of 3 — Choose clinic & specialty',
+      2: 'Step 2 of 3 — Your details',
+      3: 'Step 3 of 3 — Confirm booking'
+    };
+
+    function goToStep(n) {
+      [1, 2, 3].forEach(function (i) {
+        stepEls[i].hidden = i !== n;
+        dots[i].classList.toggle('is-active', i === n);
+        dots[i].classList.toggle('is-complete', i < n);
+      });
+      stepLabel.textContent = stepLabels[n];
+    }
+
+    function setError(input, errorEl, show) {
+      if (show) {
+        input.setAttribute('aria-invalid', 'true');
+        errorEl.classList.add('is-visible');
+      } else {
+        input.removeAttribute('aria-invalid');
+        errorEl.classList.remove('is-visible');
+      }
+    }
+
+    // Renders every push onto the on-page debug panel, in addition
+    // to whatever's already visible in the browser console.
+    function logPush(payload) {
+      dlEmpty.style.display = 'none';
+      var line = JSON.stringify(payload, null, 2);
+      dlLog.textContent += (dlLog.textContent ? '\n\n' : '') + line;
+      dlLog.scrollTop = dlLog.scrollHeight;
+    }
+
+    /* ---------------------------------------------------
+       STEP 1 — clinic + specialty
+    --------------------------------------------------- */
+    document.getElementById('step1-continue').addEventListener('click', function () {
+      var clinicInput = document.getElementById('clinic');
+      var specialtyInput = document.getElementById('specialty');
+      var clinic = clinicInput.value;
+      var specialty = specialtyInput.value;
+
+      setError(clinicInput, document.getElementById('clinic-error'), !clinic);
+      setError(specialtyInput, document.getElementById('specialty-error'), !specialty);
+      if (!clinic || !specialty) return;
+
+      booking.clinic = clinic;
+      booking.specialty = specialty;
+
+      // ---- REAL DATALAYER PUSH — written by the front-end dev,
+      // fired the moment the app transitions state, not by GTM ----
+      var payload = {
+        event: 'booking_step_complete',
+        step_number: 1,
+        step_name: 'location_specialty_selected',
+        clinic_location: booking.clinic,
+        specialty: booking.specialty
+      };
+      window.dataLayer.push(payload);
+      logPush(payload);
+
+      goToStep(2);
+    });
+
+    /* ---------------------------------------------------
+       STEP 2 — contact details + preferred date
+       Note: name and phone are validated and stored in local
+       state for the booking, but are NEVER pushed to dataLayer.
+    --------------------------------------------------- */
+    var phoneEl = document.getElementById('phone');
+    phoneEl.addEventListener('input', function () {
+      phoneEl.value = phoneEl.value.replace(/\D/g, '').slice(0, 10);
+    });
+
+    document.getElementById('step2-back').addEventListener('click', function () {
+      goToStep(1); // no push on Back — only forward completions push
+    });
+
+    document.getElementById('step2-continue').addEventListener('click', function () {
+      var nameInput = document.getElementById('name');
+      var dateInput = document.getElementById('date');
+      var name = nameInput.value.trim();
+      var phone = phoneEl.value.trim();
+      var date = dateInput.value;
+
+      setError(nameInput, document.getElementById('name-error'), name.length < 2);
+      setError(phoneEl, document.getElementById('phone-error'), !/^[6-9]\d{9}$/.test(phone));
+      setError(dateInput, document.getElementById('date-error'), !date);
+      if (name.length < 2 || !/^[6-9]\d{9}$/.test(phone) || !date) return;
+
+      booking.name = name;
+      booking.phone = phone;
+      booking.date = date;
+
+      var payload = {
+        event: 'booking_step_complete',
+        step_number: 2,
+        step_name: 'contact_details_entered',
+        clinic_location: booking.clinic,
+        specialty: booking.specialty,
+        preferred_date: booking.date
+        // name/phone deliberately excluded — see header comment
+      };
+      window.dataLayer.push(payload);
+      logPush(payload);
+
+      renderSummary();
+      goToStep(3);
+    });
+
+    /* ---------------------------------------------------
+       STEP 3 — review + confirm
+    --------------------------------------------------- */
+    function renderSummary() {
+      var summary = document.getElementById('summary');
+      summary.innerHTML =
+        '<div class="summary-row"><span class="k">Clinic</span><span class="v">' + booking.clinic + '</span></div>' +
+        '<div class="summary-row"><span class="k">Specialty</span><span class="v">' + booking.specialty + '</span></div>' +
+        '<div class="summary-row"><span class="k">Preferred date</span><span class="v">' + booking.date + '</span></div>' +
+        '<div class="summary-row"><span class="k">Name</span><span class="v">' + booking.name + '</span></div>' +
+        '<div class="summary-row"><span class="k">Phone</span><span class="v">' + booking.phone.replace(/(\d{5})(\d{5})/, '$1 $2') + '</span></div>';
+    }
+
+    document.getElementById('step3-back').addEventListener('click', function () {
+      goToStep(2);
+    });
+
+    document.getElementById('step3-confirm').addEventListener('click', function () {
+      var bookingId = 'BK-' + Math.floor(10000 + Math.random() * 89999);
+
+      var payload = {
+        event: 'booking_confirmed',
+        step_number: 3,
+        step_name: 'booking_confirmed',
+        clinic_location: booking.clinic,
+        specialty: booking.specialty,
+        preferred_date: booking.date,
+        booking_id: bookingId
+        // name/phone still excluded here — this is the GA4 Key Event
+        // / Google Ads conversion trigger, same PII rule applies
+      };
+      window.dataLayer.push(payload);
+      logPush(payload);
+
+      document.getElementById('booking-id-display').textContent = bookingId;
+      [1, 2, 3].forEach(function (i) { stepEls[i].hidden = true; });
+      confirmState.hidden = false;
+      confirmState.focus();
+      stepLabel.textContent = 'Booking confirmed';
+      dots[1].classList.add('is-complete');
+      dots[2].classList.add('is-complete');
+      dots[3].classList.add('is-complete');
+    });
+
+    goToStep(1);
+  })();
+</script>
+</body>
+</html>
